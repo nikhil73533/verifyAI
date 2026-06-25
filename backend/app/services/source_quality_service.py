@@ -7,6 +7,8 @@ Implements the "Triad of Sources" framework.
 import logging
 from urllib.parse import urlparse
 from typing import List, Dict, Any
+from langsmith import traceable
+import traceback
 
 logger = logging.getLogger(__name__)
 
@@ -64,28 +66,39 @@ SOURCE_TYPE_AUTHORITY: Dict[str, str] = {
 
 
 class SourceQualityService:
+    @traceable(run_type="tool", name="score_source")
     def score_source(self, source: Dict[str, Any]) -> Dict[str, Any]:
         """
         Score a single source for reliability and classify its authority level.
 
         Returns enriched source dict with reliability_score and authority_level.
         """
-        url = source.get("url", "")
-        source_type = source.get("source_type", "web")
-        reliability = self._get_reliability_score(url, source_type)
-        authority = self._get_authority_level(url, source_type)
+        try:
+            url = source.get("url", "")
+            source_type = source.get("source_type", "web")
+            reliability = self._get_reliability_score(url, source_type)
+            authority = self._get_authority_level(url, source_type)
 
-        return {
-            **source,
-            "reliability_score": reliability,
-            "authority_level": authority,
-            "is_relevant": True,  # Will be refined by verification
-        }
+            return {
+                **source,
+                "reliability_score": reliability,
+                "authority_level": authority,
+                "is_relevant": True,  # Will be refined by verification
+            }
+        except Exception as e:
+            logger.error(f"Error scoring source: {traceback.format_exc()}")
+            return {
+                **source,
+                "reliability_score": 1,
+                "authority_level": "secondary",
+                "is_relevant": True,
+            }
 
     def score_sources(self, sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Score all sources for a claim."""
         return [self.score_source(s) for s in sources]
 
+    @traceable(run_type="tool", name="check_one_or_two_rule")
     def check_one_or_two_rule(self, sources: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         Apply the 1-or-2 Rule:
@@ -100,29 +113,38 @@ class SourceQualityService:
                 "secondary_count": int,
             }
         """
-        primary_sources = [s for s in sources if s.get("reliability_score", 0) >= 4]
-        secondary_sources = [s for s in sources if s.get("reliability_score", 0) >= 3]
+        try:
+            primary_sources = [s for s in sources if s.get("reliability_score", 0) >= 4]
+            secondary_sources = [s for s in sources if s.get("reliability_score", 0) >= 3]
 
-        if len(primary_sources) >= 1:
-            return {
-                "passes": True,
-                "reason": f"Confirmed by {len(primary_sources)} primary/authoritative source(s)",
-                "primary_count": len(primary_sources),
-                "secondary_count": len(secondary_sources),
-            }
-        elif len(secondary_sources) >= 2:
-            return {
-                "passes": True,
-                "reason": f"Confirmed by {len(secondary_sources)} independent secondary sources",
-                "primary_count": len(primary_sources),
-                "secondary_count": len(secondary_sources),
-            }
-        else:
+            if len(primary_sources) >= 1:
+                return {
+                    "passes": True,
+                    "reason": f"Confirmed by {len(primary_sources)} primary/authoritative source(s)",
+                    "primary_count": len(primary_sources),
+                    "secondary_count": len(secondary_sources),
+                }
+            elif len(secondary_sources) >= 2:
+                return {
+                    "passes": True,
+                    "reason": f"Confirmed by {len(secondary_sources)} independent secondary sources",
+                    "primary_count": len(primary_sources),
+                    "secondary_count": len(secondary_sources),
+                }
+            else:
+                return {
+                    "passes": False,
+                    "reason": f"Insufficient sources: {len(primary_sources)} primary, {len(secondary_sources)} secondary (need 1 primary or 2+ secondary)",
+                    "primary_count": len(primary_sources),
+                    "secondary_count": len(secondary_sources),
+                }
+        except Exception as e:
+            logger.error(f"Error checking 1-or-2 rule: {traceback.format_exc()}")
             return {
                 "passes": False,
-                "reason": f"Insufficient sources: {len(primary_sources)} primary, {len(secondary_sources)} secondary (need 1 primary or 2+ secondary)",
-                "primary_count": len(primary_sources),
-                "secondary_count": len(secondary_sources),
+                "reason": f"Rule check failed due to error: {str(e)}",
+                "primary_count": 0,
+                "secondary_count": 0,
             }
 
     def get_avg_reliability(self, sources: List[Dict[str, Any]]) -> float:

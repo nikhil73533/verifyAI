@@ -1,12 +1,7 @@
 import { useState, useMemo } from "react";
 import { Search, SlidersHorizontal, CheckSquare, Square, RefreshCw } from "lucide-react";
 import { ExtractedClaim } from "@/types/claims";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
+import { Button, Input, ScrollArea, Separator, Checkbox, Badge } from "@/components/CustomUI";
 import { formatTimestamp, categoryIcon } from "@/services/api";
 import { cn } from "@/lib/utils";
 

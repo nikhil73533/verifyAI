@@ -12,6 +12,8 @@ from typing import List, Dict, Any
 import google.generativeai as genai
 from app.config import get_settings
 from app.services.claim_extractor import extract_json_from_text
+from langsmith import traceable
+import traceback
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -45,6 +47,7 @@ class VerificationService:
             )
         return "\n".join(lines) if lines else "No evidence found."
 
+    @traceable(run_type="chain", name="verify_claim")
     def verify_claim(
         self,
         claim: str,
@@ -85,68 +88,73 @@ class VerificationService:
             .replace("{category}", category)
         )
 
-        try:
-            response = self.model.generate_content(
-                prompt,
-                generation_config=genai.types.GenerationConfig(
-                    temperature=0.1,
-                    max_output_tokens=2048,
-                ),
-            )
-            raw = response.text.strip()
-            clean_json = extract_json_from_text(raw)
-            result = json.loads(clean_json)
+        last_error = ""
+        for attempt in range(3):
+            try:
+                response = self.model.generate_content(
+                    prompt,
+                    generation_config=genai.types.GenerationConfig(
+                        temperature=0.1 + (attempt * 0.1), # Increase temperature on retries
+                        max_output_tokens=2048,
+                    ),
+                )
+                raw = response.text.strip()
+                clean_json = extract_json_from_text(raw)
+                result = json.loads(clean_json)
 
-            # Sanitize and validate verdict
-            verdict = result.get("verdict", "Unverifiable")
-            if verdict not in VALID_VERDICTS:
-                verdict = "Unverifiable"
+                # Sanitize and validate verdict
+                verdict = result.get("verdict", "Unverifiable")
+                if verdict not in VALID_VERDICTS:
+                    verdict = "Unverifiable"
 
-            confidence = float(result.get("confidence", 50))
-            confidence = max(0.0, min(100.0, confidence))
+                confidence = float(result.get("confidence", 50))
+                confidence = max(0.0, min(100.0, confidence))
 
-            # If no evidence, force Unverifiable with capped confidence
-            if not sources and verdict != "Unverifiable":
-                verdict = "Unverifiable"
-                confidence = min(confidence, 30.0)
+                # If no evidence, force Unverifiable with capped confidence
+                if not sources and verdict != "Unverifiable":
+                    verdict = "Unverifiable"
+                    confidence = min(confidence, 30.0)
 
-            # If 1-or-2 Rule fails, cap confidence
-            if source_quality_check and not source_quality_check.get("passes", False):
-                if verdict == "True":
-                    confidence = min(confidence, 60.0)
+                # If 1-or-2 Rule fails, cap confidence
+                if source_quality_check and not source_quality_check.get("passes", False):
+                    if verdict == "True":
+                        confidence = min(confidence, 60.0)
 
-            # Parse language flags
-            language_flags = result.get("language_flags", [])
-            if isinstance(language_flags, str):
-                language_flags = [language_flags] if language_flags else []
+                # Parse language flags
+                language_flags = result.get("language_flags", [])
+                if isinstance(language_flags, str):
+                    language_flags = [language_flags] if language_flags else []
 
-            return {
-                "verdict": verdict,
-                "confidence": confidence,
-                "reason": str(result.get("reason", "")).strip(),
-                "methodology": str(result.get("methodology", "")).strip(),
-                "source_quality_summary": str(result.get("source_quality_summary", "")).strip(),
-                "language_flags": language_flags,
-                "suggested_correction": result.get("suggested_correction"),
-                "sources_used": result.get("sources_used", []),
-            }
+                return {
+                    "verdict": verdict,
+                    "confidence": confidence,
+                    "reason": str(result.get("reason", "")).strip(),
+                    "methodology": str(result.get("methodology", "")).strip(),
+                    "source_quality_summary": str(result.get("source_quality_summary", "")).strip(),
+                    "language_flags": language_flags,
+                    "suggested_correction": result.get("suggested_correction"),
+                    "sources_used": result.get("sources_used", []),
+                }
 
-        except json.JSONDecodeError:
-            logger.warning(f"JSON parse error in verification for claim: {claim[:60]}")
-        except Exception as e:
-            logger.error(f"Verification error: {e}")
+            except json.JSONDecodeError as e:
+                logger.warning(f"JSON parse error in verification for claim (attempt {attempt+1}): {claim[:60]} - {e}")
+                last_error = f"JSON Parse Error: {e}"
+            except Exception as e:
+                logger.error(f"Verification error (attempt {attempt+1}): {traceback.format_exc()}")
+                last_error = f"Verification Error: {e}"
 
         return {
             "verdict": "Unverifiable",
             "confidence": 0.0,
-            "reason": "Verification could not be completed due to a processing error.",
-            "methodology": "Error during processing",
-            "source_quality_summary": "N/A",
+            "reason": f"Verification failed after 3 attempts. Last error: {last_error}",
+            "methodology": f"Failed due to processing error: {last_error}",
+            "source_quality_summary": "Data unavailable due to verification failure.",
             "language_flags": [],
             "suggested_correction": None,
             "sources_used": [],
         }
 
+    @traceable(run_type="chain", name="peer_review")
     def peer_review(
         self,
         claim: str,
@@ -177,39 +185,45 @@ class VerificationService:
             .replace("{evidence}", evidence_text)
         )
 
-        try:
-            response = self.model.generate_content(
-                prompt,
-                generation_config=genai.types.GenerationConfig(
-                    temperature=0.2,  # Slightly more exploratory for review
-                    max_output_tokens=1024,
-                ),
-            )
-            raw = response.text.strip()
-            clean_json = extract_json_from_text(raw)
-            result = json.loads(clean_json)
+        last_error = ""
+        for attempt in range(3):
+            try:
+                response = self.model.generate_content(
+                    prompt,
+                    generation_config=genai.types.GenerationConfig(
+                        temperature=0.2 + (attempt * 0.1),
+                        max_output_tokens=1024,
+                    ),
+                )
+                raw = response.text.strip()
+                clean_json = extract_json_from_text(raw)
+                result = json.loads(clean_json)
 
-            adjusted_verdict = result.get("adjusted_verdict", initial_result.get("verdict", "Unverifiable"))
-            if adjusted_verdict not in VALID_VERDICTS:
-                adjusted_verdict = initial_result.get("verdict", "Unverifiable")
+                adjusted_verdict = result.get("adjusted_verdict", initial_result.get("verdict", "Unverifiable"))
+                if adjusted_verdict not in VALID_VERDICTS:
+                    adjusted_verdict = initial_result.get("verdict", "Unverifiable")
 
-            adjusted_confidence = float(result.get("adjusted_confidence", initial_result.get("confidence", 50)))
-            adjusted_confidence = max(0.0, min(100.0, adjusted_confidence))
+                adjusted_confidence = float(result.get("adjusted_confidence", initial_result.get("confidence", 50)))
+                adjusted_confidence = max(0.0, min(100.0, adjusted_confidence))
 
-            return {
-                "adjusted_verdict": adjusted_verdict,
-                "adjusted_confidence": adjusted_confidence,
-                "adjustment_reason": str(result.get("adjustment_reason", "")).strip(),
-                "review_notes": str(result.get("review_notes", "")).strip(),
-            }
+                return {
+                    "adjusted_verdict": adjusted_verdict,
+                    "adjusted_confidence": adjusted_confidence,
+                    "adjustment_reason": str(result.get("adjustment_reason", "")).strip(),
+                    "review_notes": str(result.get("review_notes", "")).strip(),
+                }
 
-        except Exception as e:
-            logger.warning(f"Peer review error for claim: {claim[:60]} — {e}")
+            except json.JSONDecodeError as e:
+                logger.warning(f"JSON parse error in peer review for claim (attempt {attempt+1}): {claim[:60]} - {e}")
+                last_error = f"JSON Parse Error: {e}"
+            except Exception as e:
+                logger.error(f"Peer review error (attempt {attempt+1}): {traceback.format_exc()}")
+                last_error = f"Peer Review Error: {e}"
 
-        # Fallback: keep initial verdict
+        # Fallback: keep initial verdict with explicit error note
         return {
             "adjusted_verdict": initial_result.get("verdict", "Unverifiable"),
             "adjusted_confidence": initial_result.get("confidence", 0),
-            "adjustment_reason": "Peer review could not be completed.",
-            "review_notes": "Review process encountered an error.",
+            "adjustment_reason": f"Peer review failed after 3 attempts. Last error: {last_error}",
+            "review_notes": f"Review process encountered an error: {last_error}",
         }

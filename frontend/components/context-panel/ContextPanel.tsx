@@ -1,7 +1,4 @@
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea, Separator, Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/CustomUI";
 import { FileText, Compass, BookOpen } from "lucide-react";
 
 interface ContextPanelProps {

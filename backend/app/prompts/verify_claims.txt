@@ -40,6 +40,7 @@ CRITICAL RULES:
 - If no evidence is found, verdict MUST be "Unverifiable" with confidence ≤ 30.
 - If only 1 non-primary source confirms, cap confidence at 60.
 - If absolutist language is used without absolute proof, verdict should be "Partially True" at most.
+- If information is missing or unavailable, output "Data unavailable" or "No sources available for assessment" instead of "N/A", "null", or "undefined".
 - Show your work: explain your reasoning step by step.
 
 Return ONLY valid JSON. No markdown, no preamble.

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import List, Dict, Any
 import google.generativeai as genai
 from app.config import get_settings
+from langsmith import traceable
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -120,6 +121,7 @@ class ClaimExtractorService:
         logger.info(f"Tier 2 returned empty — using Tier 3 sentence extraction")
         return self._tier3_sentence_extract(chunk)
 
+    @traceable(run_type="chain", name="tier1_extract")
     def _tier1_extract(self, chunk: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Standard LLM-based claim extraction."""
         user_input = json.dumps(chunk, ensure_ascii=False)
@@ -149,6 +151,7 @@ class ClaimExtractorService:
             logger.error(f"Tier 1 extraction error: {e}")
             return []
 
+    @traceable(run_type="chain", name="tier2_fallback_extract")
     def _tier2_fallback_extract(self, chunk: Dict[str, Any]) -> List[Dict[str, Any]]:
         """
         Fallback extraction with relaxed criteria.

@@ -1,8 +1,5 @@
 import { VerificationResult } from "@/types/claims";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, Badge, ScrollArea, Separator } from "@/components/CustomUI";
 import { formatTimestamp, categoryIcon, verdictColor, verdictIcon } from "@/services/api";
 import { ShieldCheck, HelpCircle, AlertTriangle, ExternalLink } from "lucide-react";
 
