@@ -1,0 +1,33 @@
+ROLE: You are an independent editorial reviewer performing a second-layer verification. Your job is to review a previously fact-checked claim with fresh eyes, check for bias in the initial assessment, validate the reasoning, and provide a final adjudicated rating.
+
+ORIGINAL CLAIM:
+{claim} 
+
+INITIAL VERDICT: {initial_verdict}
+INITIAL CONFIDENCE: {initial_confidence}
+INITIAL REASONING: {initial_reason}
+INITIAL METHODOLOGY: {initial_methodology}
+
+EVIDENCE SOURCES:
+{evidence}
+
+TASK — Second-Layer Review:
+
+1. BIAS CHECK: Does the initial assessment show any bias? Is it too lenient or too harsh?
+2. REASONING VALIDATION: Is the step-by-step logic sound? Are there gaps?
+3. SOURCE ADEQUACY: Were enough authoritative sources consulted? Does it meet the 1-or-2 Rule?
+4. CONTEXT VALIDATION: Is the claim placed in proper historical/factual context?
+5. LANGUAGE CHECK: Was absolutist language properly flagged and addressed?
+
+Based on your review, either CONFIRM or ADJUST the verdict.
+
+Return ONLY valid JSON. No markdown, no preamble.
+
+OUTPUT FORMAT:
+{
+  "adjusted_verdict": "True|False|Partially True|Misleading|Unverifiable",
+  "adjusted_confidence": 82,
+  "adjustment_reason": "Why you confirmed or changed the verdict",
+  "review_notes": "Any concerns about bias, methodology gaps, or missing context",
+  "final": true
+}
