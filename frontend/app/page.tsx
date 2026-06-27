@@ -21,7 +21,10 @@ import MethodologyCard from "@/components/MethodologyCard";
 
 // Custom UI components
 import { Button, Input, Badge, Card } from "@/components/CustomUI";
-import { Check, X, Plus, Search, MessageSquare, Trash2, LogOut, Paperclip, Send, AlertCircle, PlayCircle, FileText, CheckCircle2, AlertTriangle, HelpCircle, User, Loader2, Link as LinkIcon, Menu } from "lucide-react";
+import { Check, X, Plus, Search, MessageSquare, Trash2, LogOut, Paperclip, Send, AlertCircle, PlayCircle, FileText, CheckCircle2, AlertTriangle, HelpCircle, User, Loader2, Link as LinkIcon, Menu, Folder } from "lucide-react";
+
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 // ─── Auth Modal Component ─────────────────────────────────────────────
 function AuthModal({ onAuth }: { onAuth: () => void }) {
@@ -167,8 +170,8 @@ function ResultsDashboard({ jobId }: { jobId: string }) {
                 key={f}
                 onClick={() => setVerdictFilter(f)}
                 className={`font-mono text-[10px] px-2 py-1 rounded transition-colors ${verdictFilter === f
-                    ? "bg-primary text-white font-semibold"
-                    : "text-text-secondary bg-surface border-border hover:bg-slate-700"
+                  ? "bg-primary text-white font-semibold"
+                  : "text-text-secondary bg-surface border-border hover:bg-slate-700"
                   }`}
               >
                 {f}
@@ -213,6 +216,9 @@ export default function WorkspacePage() {
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [activeProgress, setActiveProgress] = useState<ProgressData | null>(null);
   const [showProgressSidebar, setShowProgressSidebar] = useState(false);
+
+  // Sidebar sorting states
+  const [showArchived, setShowArchived] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -488,20 +494,44 @@ export default function WorkspacePage() {
           />
         </div>
 
-        {/* Conversations list */}
+        {/* Conversations list & Files Folder */}
         <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1.5 scrollbar-thin">
-          {filteredConversations.length === 0 ? (
-            <div className="text-center text-xs text-muted-foreground py-8 font-mono">
-              No conversations yet
+
+          {/* Files Folder Section (Static Placeholder) */}
+          <div className="mb-2">
+            <div className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold px-2 py-1 flex items-center gap-1.5">
+              <Folder className="w-3 h-3" />
+              <span>Files</span>
+            </div>
+            <div className="px-3 py-2 bg-surface/30 rounded-lg border border-border/50 text-[10px] text-muted-foreground font-mono italic">
+              No files uploaded yet
+            </div>
+          </div>
+
+          <div className="h-px bg-border my-1" />
+
+          {/* Recent Conversations (<= 10 days) */}
+          <div className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold px-2 py-1">
+            Recent
+          </div>
+          {filteredConversations.filter(c => {
+            const diffDays = Math.ceil(Math.abs(new Date().getTime() - new Date(c.created_at).getTime()) / (1000 * 60 * 60 * 24));
+            return diffDays <= 10;
+          }).length === 0 ? (
+            <div className="text-center text-xs text-muted-foreground py-4 font-mono">
+              No recent conversations
             </div>
           ) : (
-            filteredConversations.map((c) => (
+            filteredConversations.filter(c => {
+              const diffDays = Math.ceil(Math.abs(new Date().getTime() - new Date(c.created_at).getTime()) / (1000 * 60 * 60 * 24));
+              return diffDays <= 10;
+            }).map((c) => (
               <div
                 key={c.id}
                 onClick={() => setActiveConvId(c.id)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg transition-all text-sm flex items-center justify-between group cursor-pointer ${activeConvId === c.id
-                    ? "bg-surface border-border font-semibold text-white border-l-2 border-primary"
-                    : "text-text-secondary hover:bg-surface"
+                  ? "bg-surface border-border font-semibold text-white border-l-2 border-primary"
+                  : "text-text-secondary hover:bg-surface"
                   }`}
               >
                 <div className="flex flex-col min-w-0 flex-1">
@@ -510,7 +540,7 @@ export default function WorkspacePage() {
                 </div>
                 <button
                   onClick={(e) => handleDeleteConversation(c.id, e)}
-                  className="conv-action-btn opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-400 transition-opacity p-1 rounded hover:bg-slate-700"
+                  className="conv-action-btn opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-400 transition-opacity p-1 rounded hover:bg-surface border-border"
                   title="Delete chat"
                 >
                   <X className="w-4 h-4" />
@@ -518,6 +548,51 @@ export default function WorkspacePage() {
               </div>
             ))
           )}
+
+          {/* Archived Conversations (> 10 days) */}
+          {filteredConversations.filter(c => {
+            const diffDays = Math.ceil(Math.abs(new Date().getTime() - new Date(c.created_at).getTime()) / (1000 * 60 * 60 * 24));
+            return diffDays > 10;
+          }).length > 0 && (
+              <div className="mt-2">
+                <button
+                  onClick={() => setShowArchived(!showArchived)}
+                  className="w-full text-left text-[10px] text-muted-foreground uppercase tracking-widest font-bold px-2 py-1.5 flex items-center justify-between hover:bg-surface/50 rounded transition-colors"
+                >
+                  <span>Archived</span>
+                  <span className="text-[8px]">{showArchived ? "▼" : "▶"}</span>
+                </button>
+                {showArchived && (
+                  <div className="flex flex-col gap-1.5 mt-1">
+                    {filteredConversations.filter(c => {
+                      const diffDays = Math.ceil(Math.abs(new Date().getTime() - new Date(c.created_at).getTime()) / (1000 * 60 * 60 * 24));
+                      return diffDays > 10;
+                    }).map((c) => (
+                      <div
+                        key={c.id}
+                        onClick={() => setActiveConvId(c.id)}
+                        className={`w-full text-left px-3 py-2.5 rounded-lg transition-all text-sm flex items-center justify-between group cursor-pointer ${activeConvId === c.id
+                          ? "bg-surface border-border font-semibold text-white border-l-2 border-primary"
+                          : "text-text-secondary hover:bg-surface"
+                          }`}
+                      >
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <span className="truncate pr-2 text-foreground">{c.title || "New Conversation"}</span>
+                          <span className="text-[10px] text-muted-foreground mt-0.5 font-mono">{c.message_count} message{c.message_count !== 1 ? "s" : ""}</span>
+                        </div>
+                        <button
+                          onClick={(e) => handleDeleteConversation(c.id, e)}
+                          className="conv-action-btn opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-400 transition-opacity p-1 rounded hover:bg-surface border-border"
+                          title="Delete chat"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
         </div>
 
         {/* Profile / Logout Footer */}
@@ -599,10 +674,10 @@ export default function WorkspacePage() {
                   >
                     <span
                       className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[10px] border flex-shrink-0 ${isCompleted
-                          ? "bg-success/10 text-success border-success/20 font-bold"
-                          : isActive
-                            ? "bg-primary/10 text-primary border-primary/20 animate-pulse font-bold"
-                            : "bg-surface/40 text-muted-foreground border-border"
+                        ? "bg-success/10 text-success border-success/20 font-bold"
+                        : isActive
+                          ? "bg-primary/10 text-primary border-primary/20 animate-pulse font-bold"
+                          : "bg-surface/40 text-muted-foreground border-border"
                         }`}
                     >
                       {isCompleted ? <Check className="w-4 h-4" /> : isActive ? "▶" : "○"}
@@ -656,7 +731,7 @@ export default function WorkspacePage() {
         </header>
 
         {/* Chat message area / Centered welcome */}
-        <div className="flex-1 overflow-y-auto flex-1 overflow-y-auto p-4 md:p-6 scroll-smooth">
+        <div className="flex-1 overflow-y-auto p-4 md:p-6 scroll-smooth">
           {messages.length === 0 ? (
             /* ─── Centered Input Welcome State ─── */
             <div className="flex-1 flex flex-col items-center justify-center p-8 animate-fade-in max-w-2xl mx-auto px-6 text-center select-none min-h-full justify-center flex flex-col">
@@ -727,7 +802,7 @@ export default function WorkspacePage() {
             </div>
           ) : (
             /* ─── Chat Message Stream Layout ─── */
-            <div className="flex-1 overflow-y-auto p-4 md:p-6 scroll-smooth-inner max-w-3xl mx-auto flex flex-col gap-6 py-6 pb-24 text-left">
+            <div className="max-w-3xl mx-auto flex flex-col gap-3 pt-6 pb-80 text-left">
               {messages.map((msg) => {
                 const isUser = msg.role === "user";
                 const isJobRunning = msg.video_id && activeJobId === msg.video_id;
@@ -736,15 +811,15 @@ export default function WorkspacePage() {
                   <div
                     key={msg.id}
                     className={`flex gap-4 p-5 md:p-6 rounded-2xl border animate-fade-in ${isUser
-                        ? "bg-transparent border-transparent"
-                        : "bg-surface border-border shadow-md"
+                      ? "bg-transparent border-transparent"
+                      : "bg-surface border-border shadow-md"
                       }`}
                   >
                     {/* Avatar */}
                     <div
                       className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0 shadow-sm ring-1 ring-border/50 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0 ${isUser
-                          ? "bg-primary/10 text-primary border border-primary/20"
-                          : "bg-gradient-to-br from-primary to-indigo-700 text-white shadow-md"
+                        ? "bg-primary/10 text-primary border border-primary/20"
+                        : "bg-gradient-to-br from-primary to-indigo-700 text-white shadow-md"
                         }`}
                     >
                       {isUser ? "U" : <Check className="w-5 h-5" />}
@@ -762,8 +837,8 @@ export default function WorkspacePage() {
                       </div>
 
                       {/* Text content card / wrapper */}
-                      <div className="message-text text-sm text-foreground leading-relaxed font-mono whitespace-pre-wrap break-words">
-                        {msg.content}
+                      <div className="message-text text-sm text-foreground leading-relaxed font-mono whitespace-pre-wrap break-words markdown-body">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                       </div>
 
                       {/* Rendering Progress Bar inline if job is running */}

@@ -76,8 +76,8 @@ module.exports = {
         sm: "8px",
       },
       fontFamily: {
-        sans: ["Inter", "SF Pro Text", "Segoe UI", "Roboto", "sans-serif"],
-        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "monospace"],
+        sans: ["Inter", "SF Pro Text", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"],
+        mono: ["JetBrains Mono", "SF Mono", "Consolas", "monospace"],
       },
       keyframes: {
         "accordion-down": {
